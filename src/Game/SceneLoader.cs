@@ -29,6 +29,9 @@ public sealed class MobDef
     public int Pack { get; set; } 
     public float Aggro { get; set; } = 9;
     public float Knockback { get; set; } = 0f;
+    public float Radius { get; set; } = 0.6f;
+    public float AttackCd { get; set; } = 1f;
+    public string AttackClip { get; set; } = "unarmedattack01";
 }
 public sealed class PropDef 
 { 
@@ -68,7 +71,8 @@ public static class SceneLoader
         w.Add<Movement>(e) = new Movement { Speed = 3f };
         w.Add<Collider>(e) = new Collider { Radius = 0.35f };
         w.Add<Health>(e) = new Health { Hp = d.Hp, Max = d.Hp };
-        w.Add<Combat>(e) = new Combat { Damage = 25, Range = 1.8f, Knockback = 1f };
+        w.Add<Combat>(e) = new Combat
+            { Damage = 25, Range = 1.8f, Knockback = 6f, AttackCd = 0.45f, AttackClip = "slash01" };
         w.Add<Velocity>(e);
         w.Add<AttackTarget>(e);
         w.Add<Abilities>(e) = new Abilities
@@ -89,18 +93,27 @@ public static class SceneLoader
 
     private static void SpawnMob(World w, GL gl, MobDef d, Dictionary<string, GltfModel> c)
     {
+        var model = Model(gl, c, d.Model);
+
         int e = w.Create();
         w.Add<Transform>(e) = new Transform { Pos = V(d.Pos) };
-        w.Add<Collider>(e) = new Collider { Radius = 0.6f };
         w.Add<ObstacleTag>(e);
         w.Add<Health>(e) = new Health { Hp = d.Hp, Max = d.Hp };
-        w.Add<Combat>(e) = new Combat { Damage = 8, Range = 1.2f, Knockback = d.Knockback };
+        w.Add<Collider>(e) = new Collider { Radius = d.Radius };
+        w.Add<Combat>(e) = new Combat
+            { Damage = 8, Range = 1.2f, Knockback = d.Knockback, AttackCd = d.AttackCd, AttackClip = d.AttackClip };
         w.Add<AI>(e) = new AI { Aggro = d.Aggro };
         w.Add<Movement>(e) = new Movement { Speed = 2.5f };
         w.Add<Velocity>(e);
         w.Add<MobTag>(e);
         if (d.Pack != 0) w.Add<Pack>(e) = new Pack { Id = d.Pack };
-        w.Add<Renderable>(e) = new Renderable { Model = Model(gl, c, d.Model), Scale = d.Scale, Tint = Vector3.One, AnimIndex = 2 };
+        w.Add<Renderable>(e) = new Renderable { Model = model, Scale = d.Scale, Tint = Vector3.One, AnimIndex = 2 };
+
+        if (model.Anims.ContainsKey("idle01") && model.Anims.ContainsKey("run01"))
+        {
+            w.Add<AnimState>(e) = new AnimState { Clip = model.Anims["idle01"], Loop = true };
+            w.Add<PendingAction>(e) = new PendingAction { Fired = true };
+        }
     }
 
     private static void SpawnProp(World w, PropDef d, Mesh crate)

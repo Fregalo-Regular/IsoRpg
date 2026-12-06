@@ -46,11 +46,13 @@ internal partial class MyGame
         if (c.Cd > 0) return;
         if (_world.Has<AnimState>(attacker) && _world.Get<AnimState>(attacker).Lock > 0) return;
 
-        const string clip = "slash01";
+        string clip = string.IsNullOrEmpty(c.AttackClip) ? "slash01" : c.AttackClip;
+        float floor = c.AttackCd > 0 ? c.AttackCd : 0.45f;
         float dur = PlayOneShot(attacker, clip);
-        if (dur <= 0) { c.Cd = 0.45f; MeleeHit(attacker, c.Damage, c.Range); return; }
 
-        c.Cd = MathF.Max(0.45f, dur);
+        if (dur <= 0) { c.Cd = floor; MeleeHit(attacker, c.Damage, c.Range); return; }
+
+        c.Cd = MathF.Max(floor, dur);
         if (_world.Has<PendingAction>(attacker))
             _world.Get<PendingAction>(attacker) = new PendingAction
             { Kind = 0, At = HitAtFor(clip), Damage = c.Damage, Range = c.Range };
@@ -83,14 +85,22 @@ internal partial class MyGame
         var ap = _world.Get<Transform>(attacker);
         var fwd = new Vector3(MathF.Sin(ap.Yaw), 0, MathF.Cos(ap.Yaw));
         float kb = _world.Get<Combat>(attacker).Knockback;
-        foreach (int m in _world.Set<MobTag>().Entities())
+
+        if (_world.Has<PlayerTag>(attacker))
         {
-            if (_world.Get<Health>(m).Dead) continue;
-            var d = _world.Get<Transform>(m).Pos - ap.Pos; d.Y = 0;
-            float len = d.Length();
-            if (len < range && (len < 1e-4f || Vector3.Dot(d / len, fwd) > 0.3f))
-                Hit(m, dmg, ap.Pos, kb);
+            foreach (int m in _world.Set<MobTag>().Entities())
+                if (MeleeConnects(ap.Pos, fwd, m, range)) Hit(m, dmg, ap.Pos, kb);
         }
+        else if (MeleeConnects(ap.Pos, fwd, _player, range))
+            Hit(_player, dmg, ap.Pos, kb);
+    }
+
+    private bool MeleeConnects(Vector3 from, Vector3 fwd, int target, float range)
+    {
+        if (_world.Get<Health>(target).Dead) return false;
+        var d = _world.Get<Transform>(target).Pos - from; d.Y = 0;
+        float len = d.Length();
+        return len < range && (len < 1e-4f || Vector3.Dot(d / len, fwd) > 0.3f);
     }
 
     private void SpawnBolt(int caster, Vector3 dir, float dmg)

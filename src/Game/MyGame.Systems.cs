@@ -35,6 +35,7 @@ internal partial class MyGame
     {
         var moves = _world.Set<Movement>();
         var obstacles = _world.Set<ObstacleTag>();
+
         foreach (int e in moves.Entities())
         {
             if (_world.Has<Health>(e) && _world.Get<Health>(e).Dead) continue;
@@ -58,7 +59,7 @@ internal partial class MyGame
                 else
                 {
                     float speed = mv.Speed;
-                    if (e == _player) speed *= _shiftHeld ? 0.75f : 1.75f;
+                    if (e == _player) speed *= _shiftHeld ? 0.75f : 1.75f;   // множитель только игроку
                     var dir = d / dist;
                     var desired = tr.Pos + dir * MathF.Min(speed * dt, dist);
                     if (_height.Sample(desired.X, desired.Z) - tr.Pos.Y <= _maxStep)
@@ -69,6 +70,7 @@ internal partial class MyGame
                         foreach (int o in obstacles.Entities())
                         {
                             if (o == e) continue;
+                            if (_world.Has<Health>(o) && _world.Get<Health>(o).Dead) continue;
                             var ot = _world.Get<Transform>(o); var oc = _world.Get<Collider>(o);
                             var d2 = new Vector2(desired.X - ot.Pos.X, desired.Z - ot.Pos.Z);
                             float r = oc.Radius + radius, len = d2.Length();
@@ -196,28 +198,28 @@ internal partial class MyGame
     {
         var pt = _world.Get<Transform>(_player).Pos;
         bool playerDead = _world.Get<Health>(_player).Dead;
-
         foreach (int m in _world.Set<MobTag>().Entities())
         {
             if (_world.Get<Health>(m).Dead) continue;
             ref var mv = ref _world.Get<Movement>(m);
             ref var c = ref _world.Get<Combat>(m);
             var ai = _world.Get<AI>(m);
-
             var to = pt - _world.Get<Transform>(m).Pos; to.Y = 0;
             float dist = to.Length();
 
-            //радиус будит пачку (урон уже будит через Hit)
             if (!playerDead && dist < ai.Aggro && !ai.Angry) Aggro(m);
             bool angry = _world.Get<AI>(m).Angry;
 
             if (!playerDead && angry)
             {
-                if (dist > c.Range) { mv.Target = pt; mv.Moving = true; }
+                bool locked = _world.Has<AnimState>(m) && _world.Get<AnimState>(m).Lock > 0;
+                if (locked) mv.Moving = false;   // замах: стоим и НЕ доворачиваем — можно увернуться
+                else if (dist > c.Range) { mv.Target = pt; mv.Moving = true; }
                 else
                 {
                     mv.Moving = false;
-                    if (c.Cd <= 0) { c.Cd = 1f; Hit(_player, c.Damage, _world.Get<Transform>(m).Pos, c.Knockback); }
+                    if (dist > 1e-4f) _world.Get<Transform>(m).Yaw = MathF.Atan2(to.X, to.Z);
+                    PerformAttack(m);
                 }
             }
             else mv.Moving = false;
@@ -379,7 +381,8 @@ internal partial class MyGame
             }
 
             bool moving = _world.Has<Movement>(e) && _world.Get<Movement>(e).Moving;
-            string want = moving ? (_shiftHeld ? "walk" : "run01") : "idle01";
+            bool slow = e == _player && _shiftHeld;
+            string want = moving ? (slow ? "walk" : "run01") : "idle01";
             if (!r.Model.Anims.TryGetValue(want, out int clip)) continue;
             if (clip != a.Clip) { a.Clip = clip; a.Time = 0; }
             a.Loop = true;

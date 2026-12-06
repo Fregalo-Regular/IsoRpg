@@ -21,7 +21,12 @@ public struct Renderable
 public struct PlayerTag { }
 public struct MobTag { }
 public struct ObstacleTag { }
-public struct Combat { public float Cd, Flash, Damage, Range, Knockback; }
+public struct Combat
+{
+    public float Cd, Flash, Damage, Range, Knockback;
+    public float AttackCd;      // минимальный темп атак
+    public string AttackClip;   // клип замаха
+}
 public struct AI { public float Aggro; public bool Angry; }
 public struct NumberTag { }
 public struct AttackTarget { public int Entity; public bool Active; }
