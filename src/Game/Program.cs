@@ -42,6 +42,8 @@ internal partial class MyGame : EngineHost
     private World _world = new();
     private int _player;
     private Mesh _ring = null!;
+    private Mesh _wall = null!;
+    private const float Step = 0.4f;
     private bool _lmbEdge = false;
     private int _selectedAbility, _maxCharges = 1;
     private bool _rmbEdge;
@@ -83,7 +85,9 @@ internal partial class MyGame : EngineHost
         _camera = new IsoCamera(FramebufferSize);
         _imgui = new ImGuiLayer(Gl, Input);
         _shader = new ShaderProgram(Gl, "assets/shaders/basic.vert", "assets/shaders/basic.frag");
-        _tile = Texture2D.FromRgba(Gl, 64, 64, MakeTileRgba(64));
+        _tile = TextureLoader.Exists("assets/textures/ground.png")
+                ? TextureLoader.LoadRgba(Gl, "assets/textures/ground.png")
+                : Texture2D.FromRgba(Gl, 256, 256, GroundTexture.Make(256));
         _ring = MakeRing(Gl);
 
         _height = new Heightfield(_grid, Tile, Terrace);
@@ -98,6 +102,15 @@ internal partial class MyGame : EngineHost
         ];
         ushort[] indices = [0, 1, 2, 2, 3, 0];
         _quad = new Mesh(Gl, vertices, indices);
+        // Вертикальная юбка террасы: X — ширина тайла, Y — высота уступа.
+        // UV по вертикали = Step/Tile, чтобы тексель совпадал с полом.
+        _wall = new Mesh(Gl, new[]
+        {
+            new Vertex { Position = new Vector3(-0.5f, 0f, 0f), Normal = Vector3.UnitZ, Color = Vector3.One, UV = new Vector2(0f, 0f) },
+            new Vertex { Position = new Vector3( 0.5f, 0f, 0f), Normal = Vector3.UnitZ, Color = Vector3.One, UV = new Vector2(1f, 0f) },
+            new Vertex { Position = new Vector3( 0.5f, 1f, 0f), Normal = Vector3.UnitZ, Color = Vector3.One, UV = new Vector2(1f, Step / Tile) },
+            new Vertex { Position = new Vector3(-0.5f, 1f, 0f), Normal = Vector3.UnitZ, Color = Vector3.One, UV = new Vector2(0f, Step / Tile) },
+        }, new ushort[] { 0, 1, 2, 2, 3, 0 });
 
         _kb.KeyDown += (_, k, _) =>
         {
@@ -118,7 +131,7 @@ internal partial class MyGame : EngineHost
         _kb.KeyDown += (_, k, _) => { if (k is Key.ShiftLeft or Key.ShiftRight) _shiftHeld = true; };
         _kb.KeyUp += (_, k, _) => { if (k is Key.ShiftLeft or Key.ShiftRight) _shiftHeld = false; };
 
-        _player = SceneLoader.Load(_world, Gl, "assets/scene.json", _modelCache, _defs);
+        _player = SceneLoader.Load(_world, Gl, "assets/scene.json", _modelCache, _defs, _height);
     }
 
     private Vector2 MouseScreen => new(_mouse.Position.X, _mouse.Position.Y);
@@ -192,12 +205,16 @@ internal partial class MyGame : EngineHost
 
         _drawCalls = 0;
         float half = (_grid - 1) / 2f;
+        Gl.Disable(EnableCap.CullFace);
         for (int z = 0; z < _grid; z++)
             for (int x = 0; x < _grid; x++)
             {
-                DrawTile((x - half) * Tile, Terrace(x, z), (z - half) * Tile,
-                         (x + z) % 2 == 0 ? Vector3.One : new Vector3(0.72f, 0.76f, 0.85f));
+                float wx = (x - half) * Tile, wz = (z - half) * Tile, y = Terrace(x, z);
+                DrawWalls(x, z, wx, wz, y);
+                DrawTile(wx, y, wz, TileTint(x, z, y));
             }
+        
+        if (_cull) Gl.Enable(EnableCap.CullFace);
 
         _camera.ScreenRay(MouseScreen, out var ro, out var rd);
         Vector3 hit = _height.Raycast(ro, rd, 400f, out var hh) ? hh : _camera.ScreenToGround(MouseScreen);
@@ -219,6 +236,16 @@ internal partial class MyGame : EngineHost
             var h = _world.Get<Health>(e); if (h.Dead) continue;
             float f = Math.Clamp(h.Hp / h.Max, 0, 1);
             DrawFloorRing(_world.Get<Transform>(e).Pos, _world.Get<Collider>(e).Radius * 2, f, HpColor(f));
+        }
+
+        if (_showColliders)
+        {
+            foreach (int e in _world.Set<ObstacleTag>().Entities())
+            {
+                if (_world.Has<MobTag>(e)) continue;
+                DrawFloorRing(_world.Get<Transform>(e).Pos, _world.Get<Collider>(e).Radius, 1f,
+                              new Vector3(0.30f, 0.34f, 0.40f));
+            }
         }
 
         foreach (int e in _world.Set<Effect>().Entities())
@@ -263,7 +290,46 @@ internal partial class MyGame : EngineHost
     private float Terrace(int x, int z)
     {
         int d = Math.Max(Math.Abs(x - _grid / 2), Math.Abs(z - _grid / 2));
-        return Math.Max(0, 3 - d) * 0.4f;
+        return Math.Max(0, 3 - d) * Step;
+    }
+
+    private static Vector3 TileTint(int x, int z, float y)
+    {
+        float h = Hash01(x, z);
+        float v = (0.94f + 0.12f * h) * (1f + y * 0.10f);
+        return new Vector3(v, v * 1.01f, v * 1.04f);
+    }
+
+    private static float Hash01(int x, int z)
+    {
+        unchecked
+        {
+            uint h = (uint)(x * 374761393 + z * 668265263);
+            h = (h ^ (h >> 13)) * 1274126177u;
+            return ((h ^ (h >> 16)) & 0xFFFFu) / 65535f;
+        }
+    }
+
+    private void DrawWalls(int x, int z, float wx, float wz, float y)
+    {
+        TryWall(x + 1, z, wx + Tile * 0.5f, wz, y, MathF.PI * 0.5f);
+        TryWall(x - 1, z, wx - Tile * 0.5f, wz, y, -MathF.PI * 0.5f);
+        TryWall(x, z + 1, wx, wz + Tile * 0.5f, y, 0f);
+        TryWall(x, z - 1, wx, wz - Tile * 0.5f, y, MathF.PI);
+    }
+
+    private void TryWall(int nx, int nz, float ex, float ez, float y, float rot)
+    {
+        // за краем карты — обрыв вниз, чтобы мир не выглядел парящей плиткой
+        float ny = (nx < 0 || nz < 0 || nx >= _grid || nz >= _grid) ? -0.6f : Terrace(nx, nz);
+        float diff = y - ny;
+        if (diff <= 0.001f) return;
+
+        _shader.SetUniform("uModel",
+            Matrix4x4.CreateScale(Tile, diff, 1f) * Matrix4x4.CreateRotationY(rot) * Matrix4x4.CreateTranslation(ex, ny, ez));
+        _shader.SetUniform("uTint", new Vector3(0.62f, 0.64f, 0.70f));
+        _wall.Draw();
+        _drawCalls++;
     }
 
     private static byte[] MakeTileRgba(int size)
@@ -287,7 +353,9 @@ internal partial class MyGame : EngineHost
 
     protected override void OnShutdown()
     {
-        _imgui.Dispose(); _tile.Dispose(); _quad.Dispose(); _shader.Dispose(); _gpuWorld.Dispose(); _gpuUi.Dispose(); _ring.Dispose();
+        _imgui.Dispose(); _tile.Dispose(); _quad.Dispose(); _shader.Dispose(); 
+        _gpuWorld.Dispose(); _gpuUi.Dispose(); _ring.Dispose(); _wall.Dispose();
+        PropFactory.DisposeAll();
     }
 
     private int PickMob(Vector3 o, Vector3 d)

@@ -3,11 +3,26 @@
   "mobs": [
     { "model": "assets/models/goblin.glb", "pos": [10,0,8],  "scale": 0.6, "hp": 60, "pack": 1, "aggro": 9 },
     { "model": "assets/models/goblin.glb", "pos": [12,0,-4], "scale": 0.6, "hp": 60, "pack": 1, "aggro": 9 },
-    { "model": "assets/models/Fox.glb", "pos": [4,0,12],  "scale": 0.01, "hp": 60, "pack": 2, "aggro": 9 }
+    { "model": "assets/models/polarbear.glb", "pos": [4,0,12],  "scale": 2, "hp": 60, "pack": 2, "aggro": 9 }
   ],
   "props": [
-    { "pos": [-10,0,4],  "radius": 0.7, "height": 1.0 },
-    { "pos": [-2,0,-10], "radius": 0.7, "height": 1.2 },
-    { "pos": [8,0,-6],   "radius": 0.7, "height": 0.8 }
+    { "pos": [-11, 0, -7], "kind": "rock",  "radius": 1.1, "height": 0.9, "yaw": 24 },
+    { "pos": [-9.4, 0, -5.6], "kind": "rock", "radius": 0.55, "height": 0.45, "yaw": 140 },
+    { "pos": [-13, 0, 2],  "kind": "stump", "radius": 0.62, "height": 0.85, "yaw": 12 },
+    { "pos": [-12.2, 0, 3.4], "kind": "bush", "radius": 0.85, "height": 0.7, "yaw": 200 },
+    { "pos": [-4, 0, -12], "kind": "bush",  "radius": 1.0, "height": 0.8, "yaw": 65 },
+    { "pos": [-2.2, 0, -13.2], "kind": "rock", "radius": 0.6, "height": 0.5, "yaw": 300 },
+    { "pos": [3, 0, -11],  "kind": "rock",  "radius": 1.3, "height": 1.15, "yaw": 88 },
+    { "pos": [5.1, 0, -10.2], "kind": "rock", "radius": 0.5, "height": 0.4, "yaw": 15 },
+    { "pos": [9, 0, -6],   "kind": "stump", "radius": 0.7, "height": 1.0, "yaw": 250 },
+    { "pos": [10.6, 0, -4.6], "kind": "bush", "radius": 0.9, "height": 0.75, "yaw": 40 },
+    { "pos": [14, 0, 1],   "kind": "rock",  "radius": 1.0, "height": 0.85, "yaw": 120 },
+    { "pos": [12.8, 0, 3.2], "kind": "bush", "radius": 0.8, "height": 0.65, "yaw": 330 },
+    { "pos": [7, 0, 12],   "kind": "rock",  "radius": 1.15, "height": 1.0, "yaw": 210 },
+    { "pos": [5.2, 0, 13.4], "kind": "stump", "radius": 0.58, "height": 0.7, "yaw": 95 },
+    { "pos": [-1, 0, 13],  "kind": "bush",  "radius": 1.05, "height": 0.85, "yaw": 155 },
+    { "pos": [-6, 0, 11],  "kind": "rock",  "radius": 0.75, "height": 0.6, "yaw": 275 },
+    { "pos": [-10, 0, 9],  "kind": "stump", "radius": 0.66, "height": 0.9, "yaw": 30 },
+    { "pos": [-14, 0, -12], "kind": "rock", "radius": 1.25, "height": 1.1, "yaw": 190 }
   ]
 }

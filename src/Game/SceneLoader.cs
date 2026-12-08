@@ -4,6 +4,7 @@ using Engine.ECS;
 using Engine.Assets;
 using Engine.Graphics;
 using Silk.NET.OpenGL;
+using Engine.Scene;
 
 namespace Game;
 
@@ -33,19 +34,24 @@ public sealed class MobDef
     public float AttackCd { get; set; } = 1f;
     public string AttackClip { get; set; } = "unarmedattack01";
 }
-public sealed class PropDef 
-{ 
-    public float[] Pos { get; set; } = new float[3]; 
-    public float Radius { get; set; } = 0.7f; 
-    public float Height { get; set; } = 1; 
+public sealed class PropDef
+{
+    public float[] Pos { get; set; } = new float[3];
+    public float Radius { get; set; } = 0.7f;
+    public float Height { get; set; } = 1;
+    public string Kind { get; set; } = "rock";   // rock | stump | bush | crate
+    public string Model { get; set; } = "";      // glTF перекрывает Kind; Radius задаёшь вручную
+    public float Scale { get; set; } = 1f;
+    public float Yaw { get; set; } = 0f;         // градусы
+    public int Seed { get; set; }                // 0 → детерминированно из позиции
 }
 
 public static class SceneLoader
 {
     private static Vector3 V(float[] a) => new(a[0], a[1], a[2]);
-    
+
     public static int Load(World w, GL gl, string path,
-        Dictionary<string, GltfModel> cache, AbilityDef[] defs)
+        Dictionary<string, GltfModel> cache, AbilityDef[] defs, Heightfield height)
     {
         var s = JsonSerializer.Deserialize<SceneFile>(File.ReadAllText(AssetPath.Resolve(path)),
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
@@ -53,7 +59,7 @@ public static class SceneLoader
         var crate = MakeCube(gl);
         int player = SpawnPlayer(w, gl, s.Player, cache, defs);
         foreach (var m in s.Mobs) SpawnMob(w, gl, m, cache);
-        foreach (var p in s.Props) SpawnProp(w, p, crate);
+        foreach (var p in s.Props) SpawnProp(w, gl, p, crate, cache, height);
         return player;
     }
 
@@ -116,13 +122,33 @@ public static class SceneLoader
         }
     }
 
-    private static void SpawnProp(World w, PropDef d, Mesh crate)
+    private static void SpawnProp(World w, GL gl, PropDef d, Mesh crate,
+                                  Dictionary<string, GltfModel> cache, Heightfield height)
     {
         int e = w.Create();
-        w.Add<Transform>(e) = new Transform { Pos = V(d.Pos) };
+        float x = d.Pos[0], z = d.Pos[2];
+        w.Add<Transform>(e) = new Transform
+        {
+            Pos = new Vector3(x, height.Sample(x, z), z),   // реквизит всегда стоит на земле
+            Yaw = d.Yaw * MathF.PI / 180f
+        };
         w.Add<Collider>(e) = new Collider { Radius = d.Radius };
         w.Add<ObstacleTag>(e);
-        w.Add<Renderable>(e) = new Renderable { Mesh = crate, Size = new Vector3(d.Radius * 2, d.Height, d.Radius * 2), Tint = new Vector3(0.8f, 0.6f, 0.35f) };
+
+        if (!string.IsNullOrWhiteSpace(d.Model))
+        {
+            w.Add<Renderable>(e) = new Renderable
+            { Model = Model(gl, cache, d.Model), Scale = d.Scale, Tint = Vector3.One };
+            return;
+        }
+
+        int seed = d.Seed != 0 ? d.Seed : (int)(x * 733f + z * 977f) & 0x7FFF;
+        w.Add<Renderable>(e) = new Renderable
+        {
+            Mesh = PropFactory.Create(gl, d.Kind, d.Radius, d.Height, seed, crate),
+            Size = Vector3.One,          // габарит уже запечён в геометрию под коллайдер
+            Tint = Vector3.One
+        };
     }
 
     private static Mesh MakeCube(GL gl)

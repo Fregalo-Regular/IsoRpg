@@ -101,7 +101,6 @@ internal partial class MyGame
         {
             bool dead = _world.Has<Health>(e) && _world.Get<Health>(e).Dead;
             if (dead && !_world.Has<AnimState>(e)) continue;   // мёртвых С анимацией рендерим
-            //if (dead && !_world.Has<AnimState>(e)) continue;   // без death-клипа исчезаем как раньше
 
             var r = _world.Get<Renderable>(e);
             var tr = _world.Get<Transform>(e);
@@ -130,11 +129,13 @@ internal partial class MyGame
             {
                 Gl.Disable(EnableCap.CullFace);
                 _shader.SetUniform("uSkinned", 0);
-                _shader.SetUniform("uUseTexture", 1);
-                _tile.Bind(TextureUnit.Texture0);
-                _shader.SetUniform("uModel", Matrix4x4.CreateScale(r.Size) * Matrix4x4.CreateTranslation(tr.Pos));
-                _shader.SetUniform("uTint", r.Tint);
+                if (r.Texture != null) { r.Texture.Bind(TextureUnit.Texture0); _shader.SetUniform("uUseTexture", 1); }
+                else _shader.SetUniform("uUseTexture", 0);
+                _shader.SetUniform("uModel",
+                    Matrix4x4.CreateScale(r.Size) * Matrix4x4.CreateRotationY(tr.Yaw) * Matrix4x4.CreateTranslation(tr.Pos));
+                _shader.SetUniform("uTint", tint);
                 r.Mesh.Draw();
+                _drawCalls++;
                 if (_cull) Gl.Enable(EnableCap.CullFace);
             }
         }

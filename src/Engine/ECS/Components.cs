@@ -11,10 +11,11 @@ public struct Collider { public float Radius; }
 public struct Health { public float Hp, Max; public bool Dead; public float Respawn; }
 public struct Renderable
 {
-    public GltfModel? Model;   // для персонажей
-    public Mesh? Mesh;         // для ящиков
+    public GltfModel? Model;      // персонажи и glTF-реквизит
+    public Mesh? Mesh;            // процедурный реквизит, квады, ящики
+    public Texture2D? Texture;    // для Mesh-ветки: null → без текстуры, только vertex color
     public float Scale;
-    public Vector3 Size;       // негабаритный масштаб меша
+    public Vector3 Size;
     public Vector3 Tint;
     public int AnimIndex;
 }
